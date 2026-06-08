@@ -2,110 +2,275 @@
 <html lang="vi">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VIP Chess</title>
-<link rel="stylesheet"
-href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<title>Chess.com Full System</title>
+
 <style>
 body{
     margin:0;
-    background:#302e2b;
+    background:#0f0f0f;
     color:white;
     font-family:Arial;
-    text-align:center;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
 }
-h1{
-    margin:20px;
+
+#top{
+    display:flex;
+    gap:10px;
+    margin:10px;
 }
-#board{
-    width:600px;
-    max-width:95vw;
-    margin:auto;
-}
-#status{
-    margin:15px;
-    font-size:20px;
-}
+
 button{
-    padding:10px 20px;
-    margin:5px;
-    font-size:16px;
+    padding:8px 12px;
+    cursor:pointer;
+}
+
+#wrap{
+    display:flex;
+    gap:20px;
+}
+
+#board{
+    width:640px;
+    height:640px;
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    border:3px solid white;
+}
+
+.square{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:50px;
+    user-select:none;
+    position:relative;
+}
+
+.white{ background:#f0d9b5; }
+.black{ background:#b58863; }
+
+.square.hl::after{
+    content:"";
+    width:18px;
+    height:18px;
+    border-radius:50%;
+    background:rgba(0,255,0,0.4);
+    position:absolute;
+}
+
+.piece{ cursor:grab; }
+
+.panel{
+    width:260px;
+}
+
+#chat{
+    height:150px;
+    overflow:auto;
+    background:#222;
+    padding:5px;
 }
 </style>
 </head>
+
 <body>
-<h1>♔ VIP CHESS ♚</h1>
-<div id="status">White to move</div>
-<div id="board"></div>
-<div>
-    <button onclick="newGame()">New Game</button>
-    <button onclick="undoMove()">Undo</button>
+
+<h2>♟ Chess.com Full System (Mini)</h2>
+
+<div id="top">
+<button onclick="newGame()">New Game</button>
+<button onclick="setMode('bot')">Vs Bot</button>
+<button onclick="setMode('pvp')">PvP Local</button>
+<button onclick="resetElo()">Reset Elo</button>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
-<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+
+<div id="wrap">
+
+<div id="board"></div>
+
+<div class="panel">
+
+<h3>Moves</h3>
+<div id="moves"></div>
+
+<h3>Elo</h3>
+<div id="elo"></div>
+
+<h3>Chat</h3>
+<div id="chat"></div>
+<input id="msg" placeholder="type..." onkeydown="send(event)">
+
+</div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.0.0/chess.min.js"></script>
+
 <script>
 const game = new Chess();
-let board = Chessboard('board', {
-    draggable: true,
-    position: 'start',
-    onDrop: function(source, target){
-        let move = game.move({
-            from: source,
-            to: target,
-            promotion: 'q'
-        });
-        if(move === null){
-            return 'snapback';
-        }
-        updateStatus();
-        setTimeout(aiMove,300);
-    }
-});
-function aiMove(){
+const boardEl = document.getElementById("board");
+const movesEl = document.getElementById("moves");
+const chatEl = document.getElementById("chat");
+const eloEl = document.getElementById("elo");
+
+let dragged=null;
+let mode="bot";
+
+// ELO SYSTEM
+let elo = JSON.parse(localStorage.getItem("elo")||"1200");
+
+// STOCKFISH
+const engine = new Worker(
+"https://cdn.jsdelivr.net/gh/nmrugg/stockfish.js/stockfish.js"
+);
+
+engine.postMessage("uci");
+
+const pieces={
+p:"♟",r:"♜",n:"♞",b:"♝",q:"♛",k:"♚",
+P:"♙",R:"♖",N:"♘",B:"♗",Q:"♕",K:"♔"
+};
+
+// TIMER
+let w=300,b=300;
+
+setInterval(()=>{
     if(game.game_over()) return;
-    let moves = game.moves();
-    if(moves.length === 0) return;
-    let move =
-        moves[Math.floor(
-            Math.random()*moves.length
-        )];
-    game.move(move);
-    board.position(game.fen());
-    updateStatus();
+    game.turn()==="w"?w--:b--;
+},1000);
+
+// BOARD
+function draw(){
+
+boardEl.innerHTML="";
+const bds=game.board();
+
+for(let r=0;r<8;r++){
+for(let c=0;c<8;c++){
+
+let sq=document.createElement("div");
+sq.className="square "+((r+c)%2?"black":"white");
+
+let pos=String.fromCharCode(97+c)+(8-r);
+sq.dataset.pos=pos;
+
+sq.ondragover=e=>e.preventDefault();
+
+sq.ondrop=()=>{
+
+let move=game.move({
+from:dragged,
+to:pos,
+promotion:"q"
+});
+
+dragged=null;
+
+if(move){
+addMove(move.san);
+updateElo();
+draw();
+setTimeout(ai,200);
 }
-function updateStatus(){
-    let status="";
-    if(game.in_checkmate()){
-        status="CHECKMATE";
-    }else if(game.in_draw()){
-        status="DRAW";
-    }else{
-        status=
-        (game.turn()==='w'
-        ? 'White'
-        : 'Black')
-        + " to move";
-        if(game.in_check()){
-            status+=" - CHECK";
-        }
-    }
-    document.getElementById(
-        "status"
-    ).innerText=status;
-    board.position(game.fen());
+};
+
+let p=bds[r][c];
+if(p){
+let d=document.createElement("div");
+d.className="piece";
+d.draggable=true;
+
+d.textContent=
+pieces[p.color==="w"?p.type.toUpperCase():p.type];
+
+d.ondragstart=()=>dragged=pos;
+
+sq.appendChild(d);
 }
+
+boardEl.appendChild(sq);
+}
+}
+
+eloEl.innerHTML="ELO: "+elo;
+
+}
+
+// MOVES
+function addMove(m){
+let d=document.createElement("div");
+d.textContent=m;
+movesEl.appendChild(d);
+}
+
+// AI
+function ai(){
+
+if(mode!=="bot") return;
+if(game.game_over()) return;
+
+const fen=game.fen();
+
+engine.postMessage("position fen "+fen);
+engine.postMessage("go depth 10");
+
+engine.onmessage=e=>{
+if(e.data.startsWith("bestmove")){
+let m=e.data.split(" ")[1];
+
+game.move({
+from:m.slice(0,2),
+to:m.slice(2,4),
+promotion:"q"
+});
+
+addMove(m);
+draw();
+}
+};
+}
+
+// MODE
+function setMode(m){
+mode=m;
+newGame();
+}
+
+// CHAT
+function send(e){
+if(e.key==="Enter"){
+chatEl.innerHTML+="<div>You: "+e.target.value+"</div>";
+e.target.value="";
+}
+}
+
+// ELO
+function updateElo(){
+if(game.in_checkmate()){
+elo+=20;
+localStorage.setItem("elo",elo);
+alert("Checkmate!");
+}
+}
+
+// RESET
+function resetElo(){
+elo=1200;
+localStorage.setItem("elo",elo);
+}
+
+// NEW GAME
 function newGame(){
-    game.reset();
-    board.start();
-    updateStatus();
+game.reset();
+movesEl.innerHTML="";
+w=300;b=300;
+draw();
 }
-function undoMove(){
-    game.undo();
-    board.position(game.fen());
-    updateStatus();
-}
-updateStatus();
+
+draw();
 </script>
+
 </body>
 </html>
