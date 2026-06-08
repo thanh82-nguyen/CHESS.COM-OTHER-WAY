@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIP Chess</title>
+<link rel="stylesheet"
+href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+<style>
+body{
+    margin:0;
+    background:#302e2b;
+    color:white;
+    font-family:Arial;
+    text-align:center;
+}
+h1{
+    margin:20px;
+}
+#board{
+    width:600px;
+    max-width:95vw;
+    margin:auto;
+}
+#status{
+    margin:15px;
+    font-size:20px;
+}
+button{
+    padding:10px 20px;
+    margin:5px;
+    font-size:16px;
+}
+</style>
+</head>
+<body>
+<h1>♔ VIP CHESS ♚</h1>
+<div id="status">White to move</div>
+<div id="board"></div>
+<div>
+    <button onclick="newGame()">New Game</button>
+    <button onclick="undoMove()">Undo</button>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<script>
+const game = new Chess();
+let board = Chessboard('board', {
+    draggable: true,
+    position: 'start',
+    onDrop: function(source, target){
+        let move = game.move({
+            from: source,
+            to: target,
+            promotion: 'q'
+        });
+        if(move === null){
+            return 'snapback';
+        }
+        updateStatus();
+        setTimeout(aiMove,300);
+    }
+});
+function aiMove(){
+    if(game.game_over()) return;
+    let moves = game.moves();
+    if(moves.length === 0) return;
+    let move =
+        moves[Math.floor(
+            Math.random()*moves.length
+        )];
+    game.move(move);
+    board.position(game.fen());
+    updateStatus();
+}
+function updateStatus(){
+    let status="";
+    if(game.in_checkmate()){
+        status="CHECKMATE";
+    }else if(game.in_draw()){
+        status="DRAW";
+    }else{
+        status=
+        (game.turn()==='w'
+        ? 'White'
+        : 'Black')
+        + " to move";
+        if(game.in_check()){
+            status+=" - CHECK";
+        }
+    }
+    document.getElementById(
+        "status"
+    ).innerText=status;
+    board.position(game.fen());
+}
+function newGame(){
+    game.reset();
+    board.start();
+    updateStatus();
+}
+function undoMove(){
+    game.undo();
+    board.position(game.fen());
+    updateStatus();
+}
+updateStatus();
+</script>
+</body>
+</html>
